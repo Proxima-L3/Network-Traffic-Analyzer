@@ -3,3 +3,4 @@
 *.db
 *.pcap
 *.pcapng
+/ignore*
