@@ -12,8 +12,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var maxLines int
+
 func init() {
   rootCmd.AddCommand(offlineAnalyzerCmd)
+  offlineAnalyzerCmd.Flags().IntVarP(&maxLines, "max-lines", "x", 0, "maximum number of output lines")
 }
 
 var offlineAnalyzerCmd = &cobra.Command{
@@ -23,6 +26,7 @@ var offlineAnalyzerCmd = &cobra.Command{
   Args: cobra.ExactArgs(1),
   RunE: func(cmd *cobra.Command, args []string) error {
 	
+	counter := 0
 	dir := args[0]
 	file, err := os.Open(dir)
 	if err != nil {
@@ -35,8 +39,8 @@ var offlineAnalyzerCmd = &cobra.Command{
 		log.Fatal(err)
 	}
 
-	fmt.Println("Source IP, Destination IP, & Protocol for each packet:")
-	for {
+	fmt.Println("Source IP,		Destination IP,		& Protocol    for each packet:\n")
+	for maxLines > counter || maxLines == 0 {
 		data, _, err := read.ReadPacketData()
 		if err == io.EOF {
 			break
@@ -47,7 +51,7 @@ var offlineAnalyzerCmd = &cobra.Command{
 
 		packet := gopacket.NewPacket(data, read.LinkType(), gopacket.Default)
 		var src, dst string
-
+		
 		switch ip := packet.NetworkLayer().(type) {
 		case *layers.IPv4:
 			src, dst = ip.SrcIP.String(), ip.DstIP.String()
@@ -56,13 +60,17 @@ var offlineAnalyzerCmd = &cobra.Command{
 		default:
 			continue
 		}
-
+		
 		protocol := "unknown"
 		if transport := packet.TransportLayer(); transport != nil {
 			protocol = transport.LayerType().String()
 		}
-
-		fmt.Printf("%s -> %s %s\n", src, dst, protocol)
+		
+		fmt.Printf("%s	->	%s		%s\n", src, dst, protocol)
+		
+		if maxLines > 0 {
+			counter++
+		}
 	}
 
 	return nil
