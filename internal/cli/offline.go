@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"strconv"
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
@@ -27,6 +28,8 @@ var offlineAnalyzerCmd = &cobra.Command{
   RunE: func(cmd *cobra.Command, args []string) error {
 	
 	counter := 0
+	
+	// Save pcapng file data
 	dir := args[0]
 	file, err := os.Open(dir)
 	if err != nil {
@@ -39,9 +42,10 @@ var offlineAnalyzerCmd = &cobra.Command{
 		log.Fatal(err)
 	}
 
-	fmt.Println("Source IP,		Destination IP,		& Protocol    for each packet:\n")
+	// Iterate through saved file data one packet at a time
+	fmt.Println("Source Mac,		Destination MAC,		Source IP,		Destination IP,		TTL,	Protocol,	Source Port,	Destination Port,	Packet Size,	& Timestamp    for each packet:\n")
 	for maxLines > counter || maxLines == 0 {
-		data, _, err := read.ReadPacketData()
+		data, ci, err := read.ReadPacketData()
 		if err == io.EOF {
 			break
 		}
@@ -49,24 +53,53 @@ var offlineAnalyzerCmd = &cobra.Command{
 			log.Fatal(err)
 		}
 
-		packet := gopacket.NewPacket(data, read.LinkType(), gopacket.Default)
-		var src, dst string
 		
+		packet := gopacket.NewPacket(data, read.LinkType(), gopacket.Default)
+		
+		// Extract mac address info from ethernet link layer
+		var srcMac, dstMac string
+		switch layer:= packet.LinkLayer().(type) {
+		case *layers.Ethernet:
+			srcMac, dstMac = layer.SrcMAC.String(), layer.DstMAC.String()
+		default:
+			srcMac, dstMac = "unknown", "unknown"
+		}
+
+		// Extract source and destination IPs and IP version
+		var srcIP, dstIP, TTL string
 		switch ip := packet.NetworkLayer().(type) {
 		case *layers.IPv4:
-			src, dst = ip.SrcIP.String(), ip.DstIP.String()
+			srcIP, dstIP, TTL = ip.SrcIP.String(), ip.DstIP.String(), string(ip.TTL)
 		case *layers.IPv6:
-			src, dst = ip.SrcIP.String(), ip.DstIP.String()
+			srcIP, dstIP, TTL = ip.SrcIP.String(), ip.DstIP.String(), string(ip.HopLimit)
 		default:
+			TTL = "unknown"
 			continue
 		}
 		
+		// Extract protocol used
 		protocol := "unknown"
 		if transport := packet.TransportLayer(); transport != nil {
 			protocol = transport.LayerType().String()
 		}
+
+		// Extract source and destination ports
+		srcPort, dstPort := "unknown", "unknown"
+		switch transport := packet.TransportLayer().(type) {
+		case *layers.TCP:
+			srcPort, dstPort = transport.SrcPort.String(), transport.DstPort.String()
+		case *layers.UDP:
+			srcPort, dstPort = transport.SrcPort.String(), transport.DstPort.String()
+		default:
+			break
+		}
+
+		// Extract packet size and timestamp
+		pktSize := strconv.Itoa(ci.CaptureLength)
+		timeStamp := ci.Timestamp.String()
+
 		
-		fmt.Printf("%s	->	%s		%s\n", src, dst, protocol)
+		fmt.Printf("%s	->	%s		%s	->	%s		%s	%s	%s	%s	%s	%s\n", srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, pktSize, timeStamp)
 		
 		if maxLines > 0 {
 			counter++
