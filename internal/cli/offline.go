@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
@@ -43,7 +44,7 @@ var offlineAnalyzerCmd = &cobra.Command{
 	}
 
 	// Iterate through saved file data one packet at a time
-	fmt.Println("Source Mac,		Destination MAC,		Source IP,		Destination IP,		TTL,	Protocol,	Source Port,	Destination Port,	Packet Size,	& Timestamp    for each packet:\n")
+	fmt.Println("Source Mac,		Destination MAC,		Source IP,		Destination IP,		TTL,	Protocol,	Source Port,	Destination Port,	TCP Flags,		Packet Size,	& Timestamp    for each packet:\n")
 	for maxLines > counter || maxLines == 0 {
 		data, ci, err := read.ReadPacketData()
 		if err == io.EOF {
@@ -69,9 +70,9 @@ var offlineAnalyzerCmd = &cobra.Command{
 		var srcIP, dstIP, TTL string
 		switch ip := packet.NetworkLayer().(type) {
 		case *layers.IPv4:
-			srcIP, dstIP, TTL = ip.SrcIP.String(), ip.DstIP.String(), string(ip.TTL)
+			srcIP, dstIP, TTL = ip.SrcIP.String(), ip.DstIP.String(), strconv.Itoa(int(ip.TTL))
 		case *layers.IPv6:
-			srcIP, dstIP, TTL = ip.SrcIP.String(), ip.DstIP.String(), string(ip.HopLimit)
+			srcIP, dstIP, TTL = ip.SrcIP.String(), ip.DstIP.String(), strconv.Itoa(int(ip.HopLimit))
 		default:
 			TTL = "unknown"
 			continue
@@ -85,21 +86,38 @@ var offlineAnalyzerCmd = &cobra.Command{
 
 		// Extract source and destination ports
 		srcPort, dstPort := "unknown", "unknown"
+		tcpFlags := "no TCP packets"
 		switch transport := packet.TransportLayer().(type) {
 		case *layers.TCP:
 			srcPort, dstPort = transport.SrcPort.String(), transport.DstPort.String()
+			flagsList := []string{}
+			flagBools := []bool{transport.NS, transport.CWR, transport.ECE, transport.URG, transport.ACK, transport.PSH, transport.RST, transport.SYN, transport.FIN}
+			flagNames := []string{"NS", "CWR", "ECE", "URG", "ACK", "PSH", "RST", "SYN", "FIN"}
+			i := 0
+			for i < len(flagNames) {
+				if flagBools[i] {
+					flagsList = append(flagsList, fmt.Sprintf("%s,", flagNames[i]))
+				}
+				i++
+			}
+			tcpFlags = strings.Join(flagsList, ", ")
+			// if len(tcpFlags) == 0 {
+			// 	tcpFlags := "no TCP packets"
+			// }
 		case *layers.UDP:
 			srcPort, dstPort = transport.SrcPort.String(), transport.DstPort.String()
 		default:
 			break
 		}
 
+		
+
 		// Extract packet size and timestamp
 		pktSize := strconv.Itoa(ci.CaptureLength)
 		timeStamp := ci.Timestamp.String()
 
 		
-		fmt.Printf("%s	->	%s		%s	->	%s		%s	%s	%s	%s	%s	%s\n", srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, pktSize, timeStamp)
+		fmt.Printf("%s	->	%s		%s	->	%s		%s	%s	%s	->	%s	%s		%s	%s\n", srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, pktSize, timeStamp)
 		
 		if maxLines > 0 {
 			counter++
