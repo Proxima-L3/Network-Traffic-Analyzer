@@ -11,6 +11,7 @@ import (
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcapgo"
+	"github.com/olekukonko/tablewriter"
 	"github.com/spf13/cobra"
 )
 
@@ -43,8 +44,11 @@ var offlineAnalyzerCmd = &cobra.Command{
 		log.Fatal(err)
 	}
 
+	// Initialize cli ui table and define headers
+	table := tablewriter.NewWriter(os.Stdout)
+	table.Header([]string{"Source Mac", "Destination MAC", "Source IP", "Destination IP", "TTL", "Protocol", "Source Port", "Destination Port", "TCP Flags", "DNS Domain Name", "DNS Response Data", "Packet Size", "Timestamp"})
+
 	// Iterate through saved file data one packet at a time
-	fmt.Println("Source Mac,			Destination MAC,		Source IP,		Destination IP,		TTL,	Protocol,	Source Port,		Destination Port,	TCP Flags,		DNS Domain Name,	DNS Response Data,		Packet Size,	& Timestamp    for each packet:\n")
 	for maxLines > counter || maxLines == 0 {
 		data, ci, err := read.ReadPacketData()
 		if err == io.EOF {
@@ -96,7 +100,7 @@ var offlineAnalyzerCmd = &cobra.Command{
 			i := 0
 			for i < len(flagNames) {
 				if flagBools[i] {
-					flagsList = append(flagsList, fmt.Sprintf("%s,", flagNames[i]))
+					flagsList = append(flagsList, fmt.Sprintf("%s", flagNames[i]))
 				}
 				i++
 			}
@@ -140,7 +144,7 @@ var offlineAnalyzerCmd = &cobra.Command{
 				}
 				DNSAnswerData = ""
 				for i := 0; i < len(aNames); i++ {
-					DNSAnswerData += fmt.Sprintf("%s %s %s, ", aNames[i], aTypes[i], aTypeValues[i])
+					DNSAnswerData += fmt.Sprintf("%s\n %s\n %s\n, ", aNames[i], aTypes[i], aTypeValues[i])
 				}
 			}
 		}
@@ -155,14 +159,14 @@ var offlineAnalyzerCmd = &cobra.Command{
 		pktSize := strconv.Itoa(ci.CaptureLength)
 		timeStamp := ci.Timestamp.String()
 
-		
-		fmt.Printf("%s	->	%s		%s	->	%s		%s	%s		%s		->	%s		%s		%s	|		%s		%s		%s\n", srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, DNSQNames, DNSAnswerData, pktSize, timeStamp)
+		// Append all data for row into their own column cells
+		table.Append([]string{srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, DNSQNames, DNSAnswerData, pktSize, timeStamp})
 		
 		if maxLines > 0 {
 			counter++
 		}
 	}
-	
+	table.Render()
 
 	return nil
 	},
