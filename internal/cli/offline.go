@@ -44,7 +44,7 @@ var offlineAnalyzerCmd = &cobra.Command{
 	}
 
 	// Iterate through saved file data one packet at a time
-	fmt.Println("Source Mac,		Destination MAC,		Source IP,		Destination IP,		TTL,	Protocol,	Source Port,	Destination Port,	TCP Flags,		Packet Size,	& Timestamp    for each packet:\n")
+	fmt.Println("Source Mac,			Destination MAC,		Source IP,		Destination IP,		TTL,	Protocol,	Source Port,		Destination Port,	TCP Flags,		DNS Domain Name,	DNS Response Data,		Packet Size,	& Timestamp    for each packet:\n")
 	for maxLines > counter || maxLines == 0 {
 		data, ci, err := read.ReadPacketData()
 		if err == io.EOF {
@@ -59,9 +59,9 @@ var offlineAnalyzerCmd = &cobra.Command{
 		
 		// Extract mac address info from ethernet link layer
 		var srcMac, dstMac string
-		switch layer:= packet.LinkLayer().(type) {
+		switch link:= packet.LinkLayer().(type) {
 		case *layers.Ethernet:
-			srcMac, dstMac = layer.SrcMAC.String(), layer.DstMAC.String()
+			srcMac, dstMac = link.SrcMAC.String(), link.DstMAC.String()
 		default:
 			srcMac, dstMac = "unknown", "unknown"
 		}
@@ -100,30 +100,70 @@ var offlineAnalyzerCmd = &cobra.Command{
 				}
 				i++
 			}
-			tcpFlags = strings.Join(flagsList, ", ")
-			// if len(tcpFlags) == 0 {
-			// 	tcpFlags := "no TCP packets"
-			// }
+			tcpFlags = "[" + strings.Join(flagsList, " ") + "]"
 		case *layers.UDP:
 			srcPort, dstPort = transport.SrcPort.String(), transport.DstPort.String()
 		default:
 			break
 		}
 
+		// Extract DNS query & answer domain names & IPs
+		DNSQNames := "null"
+		DNSAnswerData := "null	null	null"
+		if application := packet.Layer(layers.LayerTypeDNS); application != nil {
+			dns := application.(*layers.DNS)
+			qNames := []string{}
+			aNames := []string{}
+			aTypes := []string{}
+			aTypeValues := []string{}
+			for _, q := range dns.Questions {
+				qNames = append(qNames, fmt.Sprintf("%s", string(q.Name)))
+			}
+			DNSQNames = strings.Join(qNames, " ")
+			if dns.QR {
+				for _, a := range dns.Answers {
+					aNames = append(aNames, fmt.Sprintf("%s", string(a.Name)))
+					switch a.Type {
+					case layers.DNSTypeA:
+						aTypes = append(aTypes, fmt.Sprintf("%s", a.Type.String()))
+						aTypeValues = append(aTypeValues, fmt.Sprintf("%s", a.IP.String()))
+					case layers.DNSTypeAAAA:
+						aTypes = append(aTypes, fmt.Sprintf("%s", a.Type.String()))
+						aTypeValues = append(aTypeValues, fmt.Sprintf("%s", a.IP.String()))
+					case layers.DNSTypeCNAME:
+						aTypes = append(aTypes, fmt.Sprintf("%s", a.Type.String()))
+						aTypeValues = append(aTypeValues, fmt.Sprintf("%s", string(a.CNAME)))
+					default:
+						aTypes = append(aTypes, fmt.Sprintf("%s", a.Type.String()))
+						aTypeValues = append(aTypeValues, fmt.Sprintf("%s", string(a.Data)))
+					}
+				}
+				DNSAnswerData = ""
+				for i := 0; i < len(aNames); i++ {
+					DNSAnswerData += fmt.Sprintf("%s %s %s, ", aNames[i], aTypes[i], aTypeValues[i])
+				}
+			}
+		}
 		
-
+		// Extract HTTP method/URL/host
+		
+		// Extract TLS/SSL handshake info (SNI)
+		
+		
+		
 		// Extract packet size and timestamp
 		pktSize := strconv.Itoa(ci.CaptureLength)
 		timeStamp := ci.Timestamp.String()
 
 		
-		fmt.Printf("%s	->	%s		%s	->	%s		%s	%s	%s	->	%s	%s		%s	%s\n", srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, pktSize, timeStamp)
+		fmt.Printf("%s	->	%s		%s	->	%s		%s	%s		%s		->	%s		%s		%s	|		%s		%s		%s\n", srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, DNSQNames, DNSAnswerData, pktSize, timeStamp)
 		
 		if maxLines > 0 {
 			counter++
 		}
 	}
+	
 
 	return nil
-  },
+	},
 }
