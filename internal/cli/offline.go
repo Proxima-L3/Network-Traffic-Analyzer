@@ -46,7 +46,7 @@ var offlineAnalyzerCmd = &cobra.Command{
 
 	// Initialize cli ui table and define headers
 	table := tablewriter.NewWriter(os.Stdout)
-	table.Header([]string{"Source Mac", "Destination MAC", "Source IP", "Destination IP", "TTL", "Protocol", "Source Port", "Destination Port", "TCP Flags", "DNS Domain Name", "DNS Response Data", "Packet Size", "Timestamp"})
+	table.Header([]string{"Source Mac", "Destination MAC", "Source IP", "Destination IP", "TTL", "Protocol", "Source Port", "Destination Port", "TCP Flags", "DNS Domain Name", "DNS Response Data", "HTTP Action", "Requested Resource", "Request Destination", "Requesting Agent", "Status Code", "Content Type", "Packet Size", "Timestamp"})
 
 	// Iterate through saved file data one packet at a time
 	for maxLines > counter || maxLines == 0 {
@@ -149,10 +149,52 @@ var offlineAnalyzerCmd = &cobra.Command{
 			}
 		}
 		
-		// Extract HTTP method/URL/host
+		// Extract HTTP method/URL/host/agent/statusCode/contentType
+		method := "unknown"
+		pathResource := "unknown"
+		requestHost := "unknown"
+		userAgent := "unknown"
+		statusCode := "unknown"
+		contentType := "unknown"
+		if application := packet.ApplicationLayer(); application != nil {
+			payload := string(application.Payload())
+
+			possibleMethods := []string{"GET", "POST", "PUT", "DELETE", "HEAD", "PATCH"}
+			for _, prefix := range possibleMethods {
+				if strings.HasPrefix(payload, prefix) {
+					lines := strings.Split(payload, "\r\n")
+
+					firstLine := strings.Split(lines[0], " ")
+					method = firstLine[0]
+					pathResource = firstLine[1]
+
+					for _, line := range lines {
+						if host, found := strings.CutPrefix(line, "Host: "); found {
+							requestHost = host
+						} else if agent, found := strings.CutPrefix(line, "User-Agent: "); found {
+							userAgent = agent
+						}
+					}
+				}
+			}
+			
+			if strings.HasPrefix(payload, "HTTP/") {
+				lines := strings.Split(payload, "\r\n")
+
+				firstLine := strings.Split(lines[0], " ")
+				statusCode = firstLine[1]
+
+				for _, line := range lines {
+					if content, found := strings.CutPrefix(line, "Content-Type: "); found {
+						contentType = content
+					}
+				}
+			}
+		}
 		
 		// Extract TLS/SSL handshake info (SNI)
-		
+		// packet.Layer(layers.LayerTypeTLS)
+		// *layers.TLS
 		
 		
 		// Extract packet size and timestamp
@@ -160,7 +202,7 @@ var offlineAnalyzerCmd = &cobra.Command{
 		timeStamp := ci.Timestamp.String()
 
 		// Append all data for row into their own column cells
-		table.Append([]string{srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, DNSQNames, DNSAnswerData, pktSize, timeStamp})
+		table.Append([]string{srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, DNSQNames, DNSAnswerData, method, pathResource, requestHost, userAgent, statusCode, contentType, pktSize, timeStamp})
 		
 		if maxLines > 0 {
 			counter++
