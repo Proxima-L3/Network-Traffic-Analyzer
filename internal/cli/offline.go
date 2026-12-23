@@ -12,6 +12,7 @@ import (
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcapgo"
 	"github.com/olekukonko/tablewriter"
+	"github.com/olekukonko/tablewriter/tw"
 	"github.com/spf13/cobra"
 )
 
@@ -44,9 +45,28 @@ var offlineAnalyzerCmd = &cobra.Command{
 		log.Fatal(err)
 	}
 
-	// Initialize cli ui table and define headers
-	table := tablewriter.NewWriter(os.Stdout)
-	table.Header([]string{"Source Mac", "Destination MAC", "Source IP", "Destination IP", "TTL", "Protocol", "Source Port", "Destination Port", "TCP Flags", "DNS Domain Name", "DNS Response Data", "HTTP Action", "Requested Resource", "Request Destination", "Requesting Agent", "Status Code", "Content Type", "TLS Server Name", "Packet Size", "Timestamp"})
+	// Initialize cli ui tables by tcp/ip layer and define table captions and headers
+	linkLayerTable := tablewriter.NewWriter(os.Stdout)
+	networkLayerTable := tablewriter.NewWriter(os.Stdout)
+	transportLayerTable := tablewriter.NewWriter(os.Stdout)
+	applicationLayerTable := tablewriter.NewWriter(os.Stdout)
+	metaDataLayerTable := tablewriter.NewWriter(os.Stdout)
+
+	linkLayerTable.Caption(tw.Caption{Text: "Link Layer", Spot: tw.SpotTopCenter})
+	linkLayerTable.Header([]string{"Source Mac", "Destination MAC"})
+
+	networkLayerTable.Caption(tw.Caption{Text: "Network Layer", Spot: tw.SpotTopCenter})
+	networkLayerTable.Header([]string{"Source IP", "Destination IP", "TTL", "Protocol"})
+	
+	transportLayerTable.Caption(tw.Caption{Text: "Transport Layer", Spot: tw.SpotTopCenter})
+	transportLayerTable.Header([]string{"Source Port", "Destination Port", "TCP Flags"})
+	
+	applicationLayerTable.Caption(tw.Caption{Text: "Application Layer", Spot: tw.SpotTopCenter})
+	applicationLayerTable.Header([]string{"DNS Domain Name", "DNS Response Data", "HTTP Action", "Requested Resource", "Request Destination", "Requesting Agent", "Status Code", "Content Type", "TLS Server Name"})
+
+	metaDataLayerTable.Caption(tw.Caption{Text: "Meta Data", Spot: tw.SpotTopCenter})
+	metaDataLayerTable.Header([]string{"Packet Size", "Timestamp"})
+
 
 	// Iterate through saved file data one packet at a time
 	for maxLines > counter || maxLines == 0 {
@@ -237,13 +257,27 @@ var offlineAnalyzerCmd = &cobra.Command{
 		timeStamp := ci.Timestamp.String()
 
 		// Append all data for row into their own column cells
-		table.Append([]string{srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, DNSQNames, DNSAnswerData, method, pathResource, requestHost, userAgent, statusCode, contentType, tlsServerName, pktSize, timeStamp})
+		linkLayerTable.Append([]string{srcMac, dstMac})
+		networkLayerTable.Append([]string{srcIP, dstIP, TTL, protocol})
+		transportLayerTable.Append([]string{srcPort, dstPort, tcpFlags})
+		applicationLayerTable.Append([]string{DNSQNames, DNSAnswerData, method, pathResource, requestHost, userAgent, statusCode, contentType, tlsServerName})
+		metaDataLayerTable.Append([]string{pktSize, timeStamp})
 		
 		if maxLines > 0 {
 			counter++
 		}
 	}
-	table.Render()
+	fmt.Println("\n\n")
+	linkLayerTable.Render()
+	fmt.Println("\n")
+	networkLayerTable.Render()
+	fmt.Println("\n")
+	transportLayerTable.Render()
+	fmt.Println("\n")
+	applicationLayerTable.Render()
+	fmt.Println("\n")
+	metaDataLayerTable.Render()
+	fmt.Println("\n")
 
 	return nil
 	},
