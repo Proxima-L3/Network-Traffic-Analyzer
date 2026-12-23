@@ -46,7 +46,7 @@ var offlineAnalyzerCmd = &cobra.Command{
 
 	// Initialize cli ui table and define headers
 	table := tablewriter.NewWriter(os.Stdout)
-	table.Header([]string{"Source Mac", "Destination MAC", "Source IP", "Destination IP", "TTL", "Protocol", "Source Port", "Destination Port", "TCP Flags", "DNS Domain Name", "DNS Response Data", "HTTP Action", "Requested Resource", "Request Destination", "Requesting Agent", "Status Code", "Content Type", "Packet Size", "Timestamp"})
+	table.Header([]string{"Source Mac", "Destination MAC", "Source IP", "Destination IP", "TTL", "Protocol", "Source Port", "Destination Port", "TCP Flags", "DNS Domain Name", "DNS Response Data", "HTTP Action", "Requested Resource", "Request Destination", "Requesting Agent", "Status Code", "Content Type", "TLS Server Name", "Packet Size", "Timestamp"})
 
 	// Iterate through saved file data one packet at a time
 	for maxLines > counter || maxLines == 0 {
@@ -192,9 +192,44 @@ var offlineAnalyzerCmd = &cobra.Command{
 			}
 		}
 		
-		// Extract TLS/SSL handshake info (SNI)
-		// packet.Layer(layers.LayerTypeTLS)
-		// *layers.TLS
+		// Extract TLS/SSL handshake info (SNI) (for now just server name)
+		tlsServerName := "not found"
+		if application := packet.ApplicationLayer(); application != nil {
+			payload := application.Payload()
+
+			if len(payload) >= 6 && payload[0] == 0x16 && payload[5] == 0x01 {
+				pos := 43
+				sessionIDLen := int(payload[pos])
+				pos += sessionIDLen + 1
+				cipherSuitesListLen := int(payload[pos])<<8 | int(payload[pos+1])
+				pos += cipherSuitesListLen + 2
+				compMethodsLen := int(payload[pos])
+				pos += compMethodsLen + 1
+				extensionsLen := int(payload[pos])<<8 | int(payload[pos+1])
+				pos += 2
+				
+				extensionEnd := pos + extensionsLen
+				for pos < extensionEnd {
+					extensionType := int(payload[pos])<<8 | int(payload[pos+1])
+					pos += 2
+					extensionLen := int(payload[pos])<<8 | int(payload[pos+1])
+					pos += 2
+					extensionData := payload[pos:pos+extensionLen]
+
+					// Checks if extension is the SNI
+					if extensionType == 0x0000 {
+						// Checks if name type is hostname
+						if int(extensionData[2]) == 0x00 {
+							nameLen := int(extensionData[3])<<8 | int(extensionData[4])
+							tlsServerName = string(extensionData[5:5+nameLen])
+							break
+						}
+					} else {
+						pos += extensionLen
+					}
+				}
+			}
+		}
 		
 		
 		// Extract packet size and timestamp
@@ -202,7 +237,7 @@ var offlineAnalyzerCmd = &cobra.Command{
 		timeStamp := ci.Timestamp.String()
 
 		// Append all data for row into their own column cells
-		table.Append([]string{srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, DNSQNames, DNSAnswerData, method, pathResource, requestHost, userAgent, statusCode, contentType, pktSize, timeStamp})
+		table.Append([]string{srcMac, dstMac, srcIP, dstIP, TTL, protocol, srcPort, dstPort, tcpFlags, DNSQNames, DNSAnswerData, method, pathResource, requestHost, userAgent, statusCode, contentType, tlsServerName, pktSize, timeStamp})
 		
 		if maxLines > 0 {
 			counter++
