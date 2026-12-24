@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"log"
 	"os"
+	"slices"
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/pcapgo"
@@ -13,11 +15,15 @@ import (
 	"github.com/Proxima-L3/Network-Traffic-Analyzer/pkg/parser"
 )
 
-var maxLines int
+var (
+	maxLines int
+	displayLayers []string
+)
 
 func init() {
   rootCmd.AddCommand(offlineAnalyzerCmd)
   offlineAnalyzerCmd.Flags().IntVarP(&maxLines, "max-lines", "x", 0, "maximum number of output lines")
+  offlineAnalyzerCmd.Flags().StringSliceVar(&displayLayers, "display-layers", nil, "optionally display select layer tables (comma-separated): link,network,transport,application,metadata")
 }
 
 var offlineAnalyzerCmd = &cobra.Command{
@@ -25,6 +31,15 @@ var offlineAnalyzerCmd = &cobra.Command{
   Short: "Print file's packet IPs & protocols",
   Long:  `Command outputs the source and destination IPs & protocols for each packet in chosen .pcapng file`,
   Args: cobra.ExactArgs(1),
+  PreRunE: func(cmd *cobra.Command, args []string) error {
+	layersSlice := []string{"link", "network", "transport", "application", "metadata"}
+	for _, value := range displayLayers {
+		if !slices.Contains(layersSlice, value) {
+			return fmt.Errorf("Display layer \"%s\" is not a valid input", value)
+		}
+	}
+	return nil
+  },
   RunE: func(cmd *cobra.Command, args []string) error {
 	
 	counter := 0
@@ -106,8 +121,8 @@ var offlineAnalyzerCmd = &cobra.Command{
 		}
 	}
 
-	// Render all CLI Layers in separate tables
-	render.RenderCLILayerTables(tables)
+	// Render requested CLI Layers in separate tables
+	render.RenderCLILayerTables(tables, displayLayers)
 
 	return nil
 	},

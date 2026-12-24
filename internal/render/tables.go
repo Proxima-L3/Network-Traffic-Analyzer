@@ -43,17 +43,28 @@ func InitCLILayerTables(writer io.Writer) CLILayerTables {
 	return tb
 }
 
-func RenderCLILayerTables(table CLILayerTables) {
+func RenderCLILayerTables(table CLILayerTables, displayLayers []string) {
 	// Render all CLI Layers in separate tables
+	layersSlice := []string{"link", "network", "transport", "application", "metadata"}
+	layersMap := map[string]*tablewriter.Table{
+		"link": table.LinkLayerTable,
+		"network": table.NetworkLayerTable,
+		"transport": table.TransportLayerTable,
+		"application": table.ApplicationLayerTable,
+		"metadata": table.MetaDataLayerTable,
+	}
 	fmt.Println("\n\n")
-	table.LinkLayerTable.Render()
-	fmt.Println("\n")
-	table.NetworkLayerTable.Render()
-	fmt.Println("\n")
-	table.TransportLayerTable.Render()
-	fmt.Println("\n")
-	table.ApplicationLayerTable.Render()
-	fmt.Println("\n")
-	table.MetaDataLayerTable.Render()
-	fmt.Println("\n")
+	if displayLayers != nil {
+		for _, key := range displayLayers {
+			if table, in := layersMap[key]; in {
+				table.Render()
+				fmt.Println("\n")
+			} 
+		}
+	} else {
+		for _, key := range layersSlice {
+			layersMap[key].Render()
+			fmt.Println("\n")
+		}
+	}
 }
