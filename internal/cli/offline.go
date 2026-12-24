@@ -5,15 +5,14 @@ import (
 	"io"
 	"log"
 	"os"
-	"strconv"
-	"strings"
 
 	"github.com/gopacket/gopacket"
-	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcapgo"
 	"github.com/olekukonko/tablewriter"
 	"github.com/olekukonko/tablewriter/tw"
 	"github.com/spf13/cobra"
+
+	"github.com/Proxima-L3/Network-Traffic-Analyzer/pkg/parser"
 )
 
 var maxLines int
@@ -78,183 +77,43 @@ var offlineAnalyzerCmd = &cobra.Command{
 			log.Fatal(err)
 		}
 
-		
+
 		packet := gopacket.NewPacket(data, read.LinkType(), gopacket.Default)
-		
+
+
 		// Extract mac address info from ethernet link layer
-		var srcMac, dstMac string
-		switch link:= packet.LinkLayer().(type) {
-		case *layers.Ethernet:
-			srcMac, dstMac = link.SrcMAC.String(), link.DstMAC.String()
-		default:
-			srcMac, dstMac = "unknown", "unknown"
-		}
+		srcMac, dstMac := parser.ExtractEthernetData(packet)
 
-		// Extract source and destination IPs and IP version
-		var srcIP, dstIP, TTL string
-		switch ip := packet.NetworkLayer().(type) {
-		case *layers.IPv4:
-			srcIP, dstIP, TTL = ip.SrcIP.String(), ip.DstIP.String(), strconv.Itoa(int(ip.TTL))
-		case *layers.IPv6:
-			srcIP, dstIP, TTL = ip.SrcIP.String(), ip.DstIP.String(), strconv.Itoa(int(ip.HopLimit))
-		default:
-			TTL = "unknown"
-			continue
-		}
-		
-		// Extract protocol used
-		protocol := "unknown"
-		if transport := packet.TransportLayer(); transport != nil {
-			protocol = transport.LayerType().String()
-		}
+		// Extract source and destination IPs and IP version, TTL, and protocol from network data layer
+		networkData := parser.ExtractNetworkData(packet)
+		srcIP := networkData.SrcIP
+		dstIP := networkData.DstIP
+		TTL := networkData.TTL
+		protocol := networkData.Protocol
 
-		// Extract source and destination ports
-		srcPort, dstPort := "unknown", "unknown"
-		tcpFlags := "no TCP packets"
-		switch transport := packet.TransportLayer().(type) {
-		case *layers.TCP:
-			srcPort, dstPort = transport.SrcPort.String(), transport.DstPort.String()
-			flagsList := []string{}
-			flagBools := []bool{transport.NS, transport.CWR, transport.ECE, transport.URG, transport.ACK, transport.PSH, transport.RST, transport.SYN, transport.FIN}
-			flagNames := []string{"NS", "CWR", "ECE", "URG", "ACK", "PSH", "RST", "SYN", "FIN"}
-			i := 0
-			for i < len(flagNames) {
-				if flagBools[i] {
-					flagsList = append(flagsList, fmt.Sprintf("%s", flagNames[i]))
-				}
-				i++
-			}
-			tcpFlags = "[" + strings.Join(flagsList, " ") + "]"
-		case *layers.UDP:
-			srcPort, dstPort = transport.SrcPort.String(), transport.DstPort.String()
-		default:
-			break
-		}
+		// Extract source and destination ports and TCP flags if they exist from transport data layer
+		transportData := parser.ExtractTransportData(packet)
+		srcPort := transportData.SrcPort
+		dstPort := transportData.DstPort
+		tcpFlags := transportData.TCPFlags
 
-		// Extract DNS query & answer domain names & IPs
-		DNSQNames := "null"
-		DNSAnswerData := "null	null	null"
-		if application := packet.Layer(layers.LayerTypeDNS); application != nil {
-			dns := application.(*layers.DNS)
-			qNames := []string{}
-			aNames := []string{}
-			aTypes := []string{}
-			aTypeValues := []string{}
-			for _, q := range dns.Questions {
-				qNames = append(qNames, fmt.Sprintf("%s", string(q.Name)))
-			}
-			DNSQNames = strings.Join(qNames, " ")
-			if dns.QR {
-				for _, a := range dns.Answers {
-					aNames = append(aNames, fmt.Sprintf("%s", string(a.Name)))
-					switch a.Type {
-					case layers.DNSTypeA:
-						aTypes = append(aTypes, fmt.Sprintf("%s", a.Type.String()))
-						aTypeValues = append(aTypeValues, fmt.Sprintf("%s", a.IP.String()))
-					case layers.DNSTypeAAAA:
-						aTypes = append(aTypes, fmt.Sprintf("%s", a.Type.String()))
-						aTypeValues = append(aTypeValues, fmt.Sprintf("%s", a.IP.String()))
-					case layers.DNSTypeCNAME:
-						aTypes = append(aTypes, fmt.Sprintf("%s", a.Type.String()))
-						aTypeValues = append(aTypeValues, fmt.Sprintf("%s", string(a.CNAME)))
-					default:
-						aTypes = append(aTypes, fmt.Sprintf("%s", a.Type.String()))
-						aTypeValues = append(aTypeValues, fmt.Sprintf("%s", string(a.Data)))
-					}
-				}
-				DNSAnswerData = ""
-				for i := 0; i < len(aNames); i++ {
-					DNSAnswerData += fmt.Sprintf("%s\n %s\n %s\n, ", aNames[i], aTypes[i], aTypeValues[i])
-				}
-			}
-		}
-		
-		// Extract HTTP method/URL/host/agent/statusCode/contentType
-		method := "unknown"
-		pathResource := "unknown"
-		requestHost := "unknown"
-		userAgent := "unknown"
-		statusCode := "unknown"
-		contentType := "unknown"
-		if application := packet.ApplicationLayer(); application != nil {
-			payload := string(application.Payload())
+		// Extract DNS query & answer domain names & IPs from application data layer
+		DNSQNames, DNSAnswerData := parser.ExtractDNSData(packet)
 
-			possibleMethods := []string{"GET", "POST", "PUT", "DELETE", "HEAD", "PATCH"}
-			for _, prefix := range possibleMethods {
-				if strings.HasPrefix(payload, prefix) {
-					lines := strings.Split(payload, "\r\n")
+		// Extract HTTP method/URL/host/agent/statusCode/contentType from application data layer
+		httpData := parser.ExtractHTTPData(packet)
+		method := httpData.Method
+		pathResource := httpData.Path
+		requestHost := httpData.Host
+		userAgent := httpData.Agent
+		statusCode := httpData.StatusCode
+		contentType := httpData.ContentType
 
-					firstLine := strings.Split(lines[0], " ")
-					method = firstLine[0]
-					pathResource = firstLine[1]
+		// Extract TLS/SSL handshake info (SNI) (for now just server name) from application data layer
+		tlsServerName := parser.ExtractHTTPSData(packet)
 
-					for _, line := range lines {
-						if host, found := strings.CutPrefix(line, "Host: "); found {
-							requestHost = host
-						} else if agent, found := strings.CutPrefix(line, "User-Agent: "); found {
-							userAgent = agent
-						}
-					}
-				}
-			}
-			
-			if strings.HasPrefix(payload, "HTTP/") {
-				lines := strings.Split(payload, "\r\n")
-
-				firstLine := strings.Split(lines[0], " ")
-				statusCode = firstLine[1]
-
-				for _, line := range lines {
-					if content, found := strings.CutPrefix(line, "Content-Type: "); found {
-						contentType = content
-					}
-				}
-			}
-		}
-		
-		// Extract TLS/SSL handshake info (SNI) (for now just server name)
-		tlsServerName := "not found"
-		if application := packet.ApplicationLayer(); application != nil {
-			payload := application.Payload()
-
-			if len(payload) >= 6 && payload[0] == 0x16 && payload[5] == 0x01 {
-				pos := 43
-				sessionIDLen := int(payload[pos])
-				pos += sessionIDLen + 1
-				cipherSuitesListLen := int(payload[pos])<<8 | int(payload[pos+1])
-				pos += cipherSuitesListLen + 2
-				compMethodsLen := int(payload[pos])
-				pos += compMethodsLen + 1
-				extensionsLen := int(payload[pos])<<8 | int(payload[pos+1])
-				pos += 2
-				
-				extensionEnd := pos + extensionsLen
-				for pos < extensionEnd {
-					extensionType := int(payload[pos])<<8 | int(payload[pos+1])
-					pos += 2
-					extensionLen := int(payload[pos])<<8 | int(payload[pos+1])
-					pos += 2
-					extensionData := payload[pos:pos+extensionLen]
-
-					// Checks if extension is the SNI
-					if extensionType == 0x0000 {
-						// Checks if name type is hostname
-						if int(extensionData[2]) == 0x00 {
-							nameLen := int(extensionData[3])<<8 | int(extensionData[4])
-							tlsServerName = string(extensionData[5:5+nameLen])
-							break
-						}
-					} else {
-						pos += extensionLen
-					}
-				}
-			}
-		}
-		
-		
-		// Extract packet size and timestamp
-		pktSize := strconv.Itoa(ci.CaptureLength)
-		timeStamp := ci.Timestamp.String()
+		// Extract packet size and timestamp from packet meta data
+		pktSize, timeStamp := parser.ExtractPacketMetaData(ci)
 
 		// Append all data for row into their own column cells
 		linkLayerTable.Append([]string{srcMac, dstMac})
