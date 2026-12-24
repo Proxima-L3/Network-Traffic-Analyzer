@@ -1,17 +1,15 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"log"
 	"os"
 
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/pcapgo"
-	"github.com/olekukonko/tablewriter"
-	"github.com/olekukonko/tablewriter/tw"
 	"github.com/spf13/cobra"
 
+	"github.com/Proxima-L3/Network-Traffic-Analyzer/internal/render"
 	"github.com/Proxima-L3/Network-Traffic-Analyzer/pkg/parser"
 )
 
@@ -45,27 +43,8 @@ var offlineAnalyzerCmd = &cobra.Command{
 	}
 
 	// Initialize cli ui tables by tcp/ip layer and define table captions and headers
-	linkLayerTable := tablewriter.NewWriter(os.Stdout)
-	networkLayerTable := tablewriter.NewWriter(os.Stdout)
-	transportLayerTable := tablewriter.NewWriter(os.Stdout)
-	applicationLayerTable := tablewriter.NewWriter(os.Stdout)
-	metaDataLayerTable := tablewriter.NewWriter(os.Stdout)
-
-	linkLayerTable.Caption(tw.Caption{Text: "Link Layer", Spot: tw.SpotTopCenter})
-	linkLayerTable.Header([]string{"Source Mac", "Destination MAC"})
-
-	networkLayerTable.Caption(tw.Caption{Text: "Network Layer", Spot: tw.SpotTopCenter})
-	networkLayerTable.Header([]string{"Source IP", "Destination IP", "TTL", "Protocol"})
+	tables := render.InitCLILayerTables(os.Stdout)
 	
-	transportLayerTable.Caption(tw.Caption{Text: "Transport Layer", Spot: tw.SpotTopCenter})
-	transportLayerTable.Header([]string{"Source Port", "Destination Port", "TCP Flags"})
-	
-	applicationLayerTable.Caption(tw.Caption{Text: "Application Layer", Spot: tw.SpotTopCenter})
-	applicationLayerTable.Header([]string{"DNS Domain Name", "DNS Response Data", "HTTP Action", "Requested Resource", "Request Destination", "Requesting Agent", "Status Code", "Content Type", "TLS Server Name"})
-
-	metaDataLayerTable.Caption(tw.Caption{Text: "Meta Data", Spot: tw.SpotTopCenter})
-	metaDataLayerTable.Header([]string{"Packet Size", "Timestamp"})
-
 
 	// Iterate through saved file data one packet at a time
 	for maxLines > counter || maxLines == 0 {
@@ -116,27 +95,19 @@ var offlineAnalyzerCmd = &cobra.Command{
 		pktSize, timeStamp := parser.ExtractPacketMetaData(ci)
 
 		// Append all data for row into their own column cells
-		linkLayerTable.Append([]string{srcMac, dstMac})
-		networkLayerTable.Append([]string{srcIP, dstIP, TTL, protocol})
-		transportLayerTable.Append([]string{srcPort, dstPort, tcpFlags})
-		applicationLayerTable.Append([]string{DNSQNames, DNSAnswerData, method, pathResource, requestHost, userAgent, statusCode, contentType, tlsServerName})
-		metaDataLayerTable.Append([]string{pktSize, timeStamp})
+		tables.LinkLayerTable.Append([]string{srcMac, dstMac})
+		tables.NetworkLayerTable.Append([]string{srcIP, dstIP, TTL, protocol})
+		tables.TransportLayerTable.Append([]string{srcPort, dstPort, tcpFlags})
+		tables.ApplicationLayerTable.Append([]string{DNSQNames, DNSAnswerData, method, pathResource, requestHost, userAgent, statusCode, contentType, tlsServerName})
+		tables.MetaDataLayerTable.Append([]string{pktSize, timeStamp})
 		
 		if maxLines > 0 {
 			counter++
 		}
 	}
-	fmt.Println("\n\n")
-	linkLayerTable.Render()
-	fmt.Println("\n")
-	networkLayerTable.Render()
-	fmt.Println("\n")
-	transportLayerTable.Render()
-	fmt.Println("\n")
-	applicationLayerTable.Render()
-	fmt.Println("\n")
-	metaDataLayerTable.Render()
-	fmt.Println("\n")
+
+	// Render all CLI Layers in separate tables
+	render.RenderCLILayerTables(tables)
 
 	return nil
 	},
