@@ -21,9 +21,9 @@ var (
 )
 
 func init() {
-  rootCmd.AddCommand(offlineAnalyzerCmd)
-  offlineAnalyzerCmd.Flags().IntVarP(&maxLines, "max-lines", "x", 0, "maximum number of output lines")
-  offlineAnalyzerCmd.Flags().StringSliceVar(&displayLayers, "display-layers", nil, "optionally display select layer tables (comma-separated): link,network,transport,application,metadata")
+	rootCmd.AddCommand(offlineAnalyzerCmd)
+	offlineAnalyzerCmd.Flags().IntVarP(&maxLines, "max-lines", "x", 0, "maximum number of output lines")
+	offlineAnalyzerCmd.Flags().StringSliceVarP(&displayLayers, "display-layers", "l", nil, "optionally display select layer tables (comma-separated): link,network,transport,application,metadata")
 }
 
 var offlineAnalyzerCmd = &cobra.Command{
