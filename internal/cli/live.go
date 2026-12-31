@@ -18,6 +18,7 @@ import (
 var (
 	captureDuration time.Duration
 	networkInterface string
+	promiscuousMode bool
 )
 
 func init() {
@@ -26,6 +27,7 @@ func init() {
 	liveCaptureCmd.Flags().DurationVarP(&captureDuration, "duration", "t", 0, "duration of live capture (duration or max-lines var is required). E.G. --duration 30s or 5m or 1h etc")
 	liveCaptureCmd.Flags().IntVarP(&maxLines, "max-lines", "x", 0, "maximum number of output lines (duration or max-lines var is required)")
 	liveCaptureCmd.Flags().StringSliceVarP(&displayLayers, "display-layers", "l", nil, "optionally display select layer tables (comma-separated): link,network,transport,application,metadata")
+	liveCaptureCmd.Flags().BoolVarP(&promiscuousMode, "promiscuous-mode", "p", false, "optionally turn on promiscuous mode to catch all packets sent over the network instead of just those addressed to your machine: true or false")
 
 	if err := liveCaptureCmd.MarkFlagRequired("interface"); err != nil {
 		panic(err)
@@ -54,7 +56,7 @@ var liveCaptureCmd = &cobra.Command{
 			return fmt.Errorf("%s : Issue with network interface input", err)
 		}
 
-		handle, err := pcap.OpenLive(interfaceName, 262144, false, pcap.BlockForever)
+		handle, err := pcap.OpenLive(interfaceName, 262144, promiscuousMode, pcap.BlockForever)
 		if err != nil {
 			return fmt.Errorf("%s : Issue retrieving packets", err)
 		}
